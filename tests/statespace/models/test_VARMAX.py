@@ -1022,7 +1022,8 @@ def test_trend_likelihood_matches_statsmodels(data, trend, expected_op, rng):
     assert_allclose(built, sm_var.loglike(sm_params), rtol=1e-6)
 
 
-def test_forecast_continues_the_trend(rng):
+@pytest.mark.parametrize("start", [None, 4], ids=["last_fitted_step", "inside_sample"])
+def test_forecast_continues_the_trend(rng, start):
     """The trend is built from the symbolic timestep count, so a forecast needs no scenario."""
     n_obs = 40
     time_idx = pd.date_range(start="2020-01-01", periods=n_obs, freq="D")
@@ -1044,9 +1045,10 @@ def test_forecast_continues_the_trend(rng):
 
     with freeze_dims_and_data(m):
         prior = pm.sample_prior_predictive(draws=1, random_seed=rng)
-    forecast = mod.forecast(prior, periods=5, group="prior", random_seed=rng)
+    forecast = mod.forecast(prior, start=start, periods=5, group="prior", random_seed=rng)
 
-    # Observation i (1-based) receives A(i), and the forecast picks up at i = n_obs + 1.
-    time = np.arange(n_obs + 1, n_obs + 6)
+    # Observation i (1-based) receives A(i), starting one step after the forecast origin.
+    origin = n_obs if start is None else start + 1
+    time = np.arange(origin + 1, origin + 6)
     expected = np.stack([trend_params[:, 0] + trend_params[:, 1] * t for t in time])
     assert_allclose(forecast.forecast_observed.values[0, 0], expected, atol=1e-3)
